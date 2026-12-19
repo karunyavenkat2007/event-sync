@@ -1,0 +1,119 @@
+import threading
+from datetime import timedelta
+
+import pytest
+from app import (Checkin, Registration, User, create_app, db, hash_token, utcnow)
+
+
+@pytest.fixture()
+def app(tmp_path):
+    return create_app({"TESTING": True, "WTF_CSRF_ENABLED": False,
+                       "SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path/'t.db'}"})
+
+
+def login(app, username, password):
+    c = app.test_client()
+    assert c.post("/login", data={"username": username, "password": password}).status_code == 302
+    return c
+
+
+def make_reg(app, username, sid, token, ttl=60, revoked=False):
+    with app.app_context():
+        u = User.query.filter_by(username=username).first()
+        db.session.add(Registration(user_id=u.id, session_id=sid, code="WS-" + token,
+                                    token_hash=hash_token(token), revoked=revoked,
+                                    token_expires_at=utcnow() + timedelta(seconds=ttl)))
+        db.session.commit()
+
+
+def scan(c, token, sid=1):
+    r = c.post("/api/checkin", json={"token": token, "session_id": sid})
+    return r.status_code, r.get_json()
+
+
+def count(app):
+    with app.app_context():
+        return Checkin.query.count()
+
+
+def test_unauthorized_actions(app):
+    assert app.test_client().post("/api/checkin", json={}).status_code == 401
+    alice = login(app, "alice", "alice123!")
+    assert alice.post("/api/checkin", json={"token": "X", "session_id": 1}).status_code == 403
+    assert alice.get("/organizer").status_code == 403
+    assert alice.get("/api/summary").status_code == 403
+
+
+def test_valid_then_double_scan_counts_once(app):
+    make_reg(app, "alice", 1, "AAAA1111")
+    k = login(app, "checker", "checker123")
+    assert scan(k, "AAAA1111")[1]["status"] == "checked_in"
+    assert scan(k, "AAAA1111")[1]["status"] == "already_checked_in"
+    assert count(app) == 1
+
+
+def test_expired_code_rejected(app):
+    make_reg(app, "alice", 1, "BBBB2222", ttl=-5)
+    code, body = scan(login(app, "checker", "checker123"), "BBBB2222")
+    assert code == 410 and body["status"] == "expired" and count(app) == 0
+
+
+def test_duplicate_after_expiry_is_idempotent(app):
+    make_reg(app, "alice", 1, "CCCC3333")
+    k1, k2 = login(app, "checker", "checker123"), login(app, "organizer", "organizer123")
+    assert scan(k1, "CCCC3333")[0] == 200
+    with app.app_context():
+        r = Registration.query.first()
+        r.token_expires_at = utcnow() - timedelta(seconds=20)
+        db.session.commit()
+    code, body = scan(k2, "CCCC3333")
+    assert code == 200 and body["status"] == "already_checked_in" and count(app) == 1
+
+
+def test_invalid_session_and_wrong_session(app):
+    make_reg(app, "alice", 1, "DDDD4444")
+    k = login(app, "checker", "checker123")
+    assert scan(k, "DDDD4444", sid=999)[1]["status"] == "invalid_session"
+    assert scan(k, "DDDD4444", sid=2)[1]["status"] == "wrong_session"
+    assert scan(k, "NOPE0000")[1]["status"] == "invalid_code"
+
+
+def test_revoked_code(app):
+    make_reg(app, "alice", 1, "EEEE5555", revoked=True)
+    code, body = scan(login(app, "checker", "checker123"), "EEEE5555")
+    assert code == 403 and body["status"] == "revoked" and count(app) == 0
+
+
+def test_max_seats(app):
+    # session 3 has capacity 2
+    for i, u in enumerate(["alice", "bob", "carol"]):
+        make_reg(app, u, 3, f"FULL000{i}")
+    k = login(app, "checker", "checker123")
+    assert scan(k, "FULL0000", 3)[0] == 200
+    assert scan(k, "FULL0001", 3)[0] == 200
+    code, body = scan(k, "FULL0002", 3)
+    assert code == 409 and body["status"] == "session_full" and count(app) == 2
+
+
+def test_two_kiosks_same_checkin_concurrently(app):
+    make_reg(app, "alice", 1, "RACE9999")
+    results = []
+    clients = [login(app, "checker", "checker123"), login(app, "organizer", "organizer123")]
+    gate = threading.Barrier(2)
+
+    def go(c):
+        gate.wait()
+        results.append(scan(c, "RACE9999")[1]["status"])
+
+    ts = [threading.Thread(target=go, args=(c,)) for c in clients]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert sorted(results) == ["already_checked_in", "checked_in"]
+    assert count(app) == 1
+
+
+def test_registration_capacity_enforced(app):
+    for u in ["alice", "bob", "carol"]:
+        c = login(app, u, {"alice": "alice123!", "bob": "bob12345", "carol": "carol123"}[u])
+        c.post("/participant/register/3")
+    with app.app_context():
+        assert Registration.query.filter_by(session_id=3).count() == 2

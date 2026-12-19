@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block content %}
+<h1>Create participant account</h1>
+<form method="post" class="box"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="row"><input name="username" placeholder="Nickname (no real name needed)" required maxlength="20">
+<input name="password" type="password" placeholder="Password (8+ chars)" required minlength="8"><button>Sign up</button></div>
+<p class="muted">We store only a nickname and a hashed password.</p></form>
+{% endblock %}

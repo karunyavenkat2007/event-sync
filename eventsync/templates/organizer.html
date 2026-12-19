@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block content %}
+<h1>Organizer</h1>
+<h3>Sessions</h3>
+<table><tr><th>Title</th><th>Capacity</th><th></th></tr>
+{% for s in sessions %}<tr><form method="post" action="{{ url_for('update_session', sid=s.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<td><input name="title" value="{{ s.title }}" maxlength="80" required></td><td><input name="capacity" type="number" min="1" max="500" value="{{ s.capacity }}" required></td><td><button>Save</button></td></form></tr>{% endfor %}
+<tr><form method="post" action="{{ url_for('create_session') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<td><input name="title" placeholder="New session title" required></td><td><input name="capacity" type="number" min="1" max="500" placeholder="Seats" required></td><td><button>Add</button></td></form></tr></table>
+<h3>Registrations</h3>
+<form method="get" class="row"><select name="session_id"><option value="">All sessions</option>{% for s in sessions %}<option value="{{ s.id }}" {% if sid==s.id %}selected{% endif %}>{{ s.title }}</option>{% endfor %}</select>
+<input name="q" value="{{ q }}" placeholder="Search"><button>Filter</button></form>
+<table><tr><th>Participant</th><th>Code</th><th>Session</th><th>Status</th><th></th></tr>
+{% for r,u,w in regs %}<tr><td>{{ u.username }}</td><td>{{ r.code }}</td><td>{{ w.title }}</td>
+<td>{% if r.revoked %}Revoked{% elif r.id in done %}Checked in{% else %}Registered{% endif %}</td>
+<td>{% if not r.revoked and r.id not in done %}<form class="inline" method="post" action="{{ url_for('revoke', rid=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger">Revoke</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No registrations match.</td></tr>{% endfor %}</table>
+<h3>Audit history</h3>
+<table><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Target</th><th>Old → New</th><th>Result</th></tr>
+{% for a in audits %}<tr><td>{{ a.ts.strftime('%H:%M:%S') }}</td><td>{{ a.actor }}</td><td>{{ a.action }}</td><td>{{ a.target }}</td><td>{{ a.old_state }} → {{ a.new_state }}</td><td>{{ a.result }}</td></tr>{% endfor %}</table>
+{% endblock %}

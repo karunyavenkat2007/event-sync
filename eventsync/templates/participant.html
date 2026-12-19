@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block content %}
+<h1>Workshop sessions</h1>
+{% if not rows %}<p>No sessions yet.</p>{% endif %}
+<table><tr><th>Session</th><th>Seats left</th><th>Status</th><th></th></tr>
+{% for r in rows %}<tr><td>{{ r.s.title }}</td><td>{{ r.left }} / {{ r.s.capacity }}</td>
+<td>{% if not r.reg %}Not registered{% elif r.reg.revoked %}Revoked{% elif r.checked_in %}Checked in ✔{% else %}Registered – code {{ r.reg.code }}{% endif %}</td>
+<td>
+{% if not r.reg %}
+ <form class="inline" method="post" action="{{ url_for('register_session', sid=r.s.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button {% if r.left<=0 %}disabled{% endif %}>{{ 'Full' if r.left<=0 else 'Register' }}</button></form>
+{% elif not r.reg.revoked and not r.checked_in %}
+ <form class="inline" method="post" action="{{ url_for('issue_token', rid=r.reg.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Get check-in code</button></form>
+{% endif %}</td></tr>{% endfor %}</table>
+<p class="muted">Check-in codes expire after {{ ttl }} seconds. Request a new one at the desk.</p>
+{% endblock %}

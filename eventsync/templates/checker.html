@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block content %}
+<h1>Check-in kiosk</h1>
+<form id="f" class="box"><div class="row">
+<select id="sess" required>{% for s in sessions %}<option value="{{ s.id }}">{{ s.title }}</option>{% endfor %}</select>
+<input id="tok" placeholder="Participant code" autocomplete="off" maxlength="12" style="text-transform:uppercase" required autofocus>
+<button id="btn">Check in</button></div>
+<p class="muted">Safe to retry: scanning the same code twice never counts twice.</p></form>
+<div id="res"></div><h3>This kiosk</h3><ul id="log"></ul>
+<script>
+const csrf=document.querySelector('meta[name=csrf-token]').content;
+const $=id=>document.getElementById(id);
+function show(ok,msg){const d=document.createElement('div');d.className='msg '+(ok?'ok':'error');d.textContent=msg;$('res').replaceChildren(d);
+ const li=document.createElement('li');li.textContent=new Date().toLocaleTimeString()+' – '+msg;$('log').prepend(li);}
+$('f').addEventListener('submit',async e=>{e.preventDefault();$('btn').disabled=true;
+ try{const r=await fetch('/api/checkin',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},
+  body:JSON.stringify({token:$('tok').value,session_id:Number($('sess').value)})});
+  const d=await r.json().catch(()=>({}));show(r.ok,d.message||d.error||('Error '+r.status));if(r.ok)$('tok').value='';
+ }catch(err){show(false,'Network problem – retry is safe, duplicates are never double-counted.');}
+ finally{$('btn').disabled=false;$('tok').focus();}});
+</script>{% endblock %}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>{% block title %}EventSync{% endblock %}</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;background:#f4f7fb;color:#18202b}
+ header{background:#0b1b2b;color:#fff;padding:.7rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+ header a{color:#8fd3ff;text-decoration:none} header .sp{flex:1}
+ main{max-width:960px;margin:1rem auto;padding:0 1rem}
+ h1{font-size:1.4rem} table{width:100%;border-collapse:collapse;background:#fff;margin:.5rem 0}
+ th,td{padding:.5rem;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.92rem}
+ th{background:#0b1b2b;color:#fff}
+ input,select,button{padding:.5rem;font-size:1rem;border:1px solid #b8c4d2;border-radius:6px}
+ button{background:#1b8fd6;color:#fff;border:0;cursor:pointer} button:disabled{opacity:.5}
+ button.danger{background:#c0392b} form.inline{display:inline}
+ .row{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+ .box{background:#fff;padding:1rem;border-radius:8px;margin:.5rem 0}
+ .msg{padding:.6rem 1rem;border-radius:6px;margin:.4rem 0}
+ .msg.ok{background:#d9f5e3}.msg.error{background:#fde0dd}
+ .msg.token{background:#fff3c4;font-size:1.6rem;letter-spacing:.2rem;font-family:monospace}
+ .status{padding:.5rem 1rem;border-radius:6px;margin:.5rem 0;background:#eee}
+ .status.ok{background:#d9f5e3}.status.bad{background:#fde0dd;font-weight:600}
+ .cards{display:flex;gap:.7rem;flex-wrap:wrap}.card{background:#fff;padding:.8rem;border-radius:8px;min-width:200px;flex:1}
+ .muted{color:#667}
+</style></head><body>
+<header><strong>EventSync</strong>
+{% if user %}
+ {% if user.role=='participant' %}<a href="{{ url_for('participant') }}">My sessions</a>{% endif %}
+ {% if user.role in ('checker','organizer') %}<a href="{{ url_for('checker') }}">Check-in kiosk</a><a href="{{ url_for('dashboard') }}">Live dashboard</a>{% endif %}
+ {% if user.role=='organizer' %}<a href="{{ url_for('organizer') }}">Organizer</a>{% endif %}
+ <span class="sp"></span><span>{{ user.username }} ({{ user.role }})</span>
+ <form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Log out</button></form>
+{% endif %}</header>
+<main>
+{% for cat,m in get_flashed_messages(with_categories=true) %}<div class="msg {{ cat }}">{% if cat=='token' %}<div style="font-size:.9rem;letter-spacing:0;font-family:system-ui">Your check-in code (valid 60 s, show it to the volunteer):</div>{% endif %}{{ m }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</main></body></html>

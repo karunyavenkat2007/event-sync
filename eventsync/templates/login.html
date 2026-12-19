@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block content %}
+<h1>Log in</h1>
+<form method="post" class="box"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="row"><input name="username" placeholder="Username" required autofocus>
+<input name="password" type="password" placeholder="Password" required><button>Log in</button></div>
+<p class="muted">New participant? <a href="{{ url_for('signup') }}">Create an account</a>.</p>
+<p class="muted">Demo (synthetic): organizer/organizer123, checker/checker123, alice/alice123!, bob/bob12345</p></form>
+{% endblock %}

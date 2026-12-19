@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block content %}
+<h1>Live attendance</h1>
+<div id="status" class="status">Connecting…</div>
+<div class="row"><select id="sess"><option value="">All sessions</option>{% for s in sessions %}<option value="{{ s.id }}">{{ s.title }}</option>{% endfor %}</select>
+<input id="q" placeholder="Search nickname or code"></div>
+<div id="cards" class="cards"></div>
+<table><thead><tr><th>Time (UTC)</th><th>Session</th><th>Participant</th><th>Code</th><th>Checked by</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="empty" class="muted" hidden>No check-ins match.</p>
+<script>
+const $=id=>document.getElementById(id);let lastOk=null,fails=0,denied=false;
+function el(t,x,c){const e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;return e;}
+function paint(){const s=$('status');
+ if(denied){s.className='status bad';s.textContent='Permission denied – please log in again.';}
+ else if(fails>=2){s.className='status bad';s.textContent='Disconnected – data may be stale. Last successful update: '+(lastOk?lastOk.toLocaleTimeString():'never');}
+ else if(lastOk){s.className='status ok';s.textContent='Live – last successful update '+lastOk.toLocaleTimeString();}}
+function render(d){const c=$('cards');c.replaceChildren();
+ d.sessions.forEach(s=>{const k=el('div',undefined,'card');k.append(el('strong',s.title),el('div',s.checked_in+' checked in / '+s.registered+' registered'),el('div','Capacity '+s.capacity+' · seats left '+s.seats_left));c.append(k);});
+ const tb=$('rows');tb.replaceChildren();
+ d.checkins.forEach(r=>{const tr=el('tr');[r.time,r.session,r.user,r.code,r.by].forEach(v=>tr.append(el('td',v)));tb.append(tr);});
+ $('empty').hidden=d.checkins.length>0;}
+async function refresh(){
+ const p=new URLSearchParams({q:$('q').value});if($('sess').value)p.set('session_id',$('sess').value);
+ try{const r=await fetch('/api/summary?'+p);
+  if(r.status===401){location.href='/login';return;}
+  if(r.status===403){denied=true;paint();return;}
+  if(!r.ok)throw new Error(r.status);
+  render(await r.json());lastOk=new Date();fails=0;
+ }catch(e){fails++;}paint();}
+$('sess').onchange=refresh;$('q').oninput=refresh;refresh();setInterval(refresh,2000);
+</script>{% endblock %}
